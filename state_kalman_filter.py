@@ -81,7 +81,7 @@ class MovementKalmanFilter:
             K = self._P @ self._H_imu.T @ inv(S) # The optimal Kalman gain
 
             x_post = x_updated + K @ y
-            I = np.eye(self._H_imu.shape[0])
+            I = np.eye(self._H_imu.shape[1])
             IKH = I - K @ self._H_imu
             P_post = (IKH) @ P_updated @ (IKH.T) + K @ self._R_imu_p @ K.T # Joseph form
 
@@ -95,20 +95,25 @@ class MovementKalmanFilter:
             K = self._P @ self._H_imu.T @ inv(S) # The optimal Kalman gain
 
             x_post = x_updated + K @ y
-            I = np.eye(self._H_imu.shape[0])
+            I = np.eye(self._H_imu.shape[1])
             IKH = I - K @ self._H_imu
             P_post = (IKH) @ P_updated @ (IKH.T) + K @ self._R_imu_s @ K.T # Joseph form
+
+            x_updated = x_post
+            P_updated = P_post
 
         if z_baro is not None:
             y = z_baro -  self._H_baro @ x_updated # the state/measurement residual
             S = self._H_baro @ P_updated @ self._H_baro.T + self._R_baro # The covariance pre-fit residual
-            K = self._P @ self._H_baro.T @ inv(S) # The optimal Kalman gain
+            K = self._P @ self._H_baro.T / S # The optimal Kalman gain
 
-            x_post = x_updated + K @ y
-            I = np.eye(self._H_baro.shape[0])
+            x_post = x_updated + K * y
+            I = np.eye(shape2d(self._H_baro.shape)[1])
             IKH = I - K @ self._H_baro
-            P_post = (IKH) @ P_updated @ (IKH.T) + K @ self._R_baro @ K.T # Joseph form
+            P_post = (IKH) * P_updated * (IKH.T) + K * self._R_baro * K.T # Joseph form
 
+            x_updated = x_post
+            P_updated = P_post
 
         ## Update object with new state
         self._x = x_updated
