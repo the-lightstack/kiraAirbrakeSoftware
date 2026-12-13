@@ -39,6 +39,7 @@ class MovementKalmanFilter:
         self._H_imu = H_imu
         self._H_baro = H_baro
 
+        self.count = 0
         # Dimension checking
         
         assert shape2d(self._H_imu.shape)[COL_I] == shape2d(self._x.shape)[ROW_I]
@@ -75,10 +76,12 @@ class MovementKalmanFilter:
         x_pred, P_pred = self._predict(u)
         x_updated, P_updated = x_pred, P_pred
 
+        self.count += 1
+
         if z_imu_p is not None:
             y = z_imu_p -  self._H_imu @ x_updated # the state/measurement residual
             S = self._H_imu @ P_updated @ self._H_imu.T + self._R_imu_p # The covariance pre-fit residual
-            K = self._P @ self._H_imu.T @ inv(S) # The optimal Kalman gain
+            K = P_updated @ self._H_imu.T @ inv(S) # The optimal Kalman gain
 
             x_post = x_updated + K @ y
             I = np.eye(self._H_imu.shape[1])
@@ -92,7 +95,7 @@ class MovementKalmanFilter:
         if z_imu_s is not None:
             y = z_imu_s -  self._H_imu @ x_updated # the state/measurement residual
             S = self._H_imu @ P_updated @ self._H_imu.T + self._R_imu_s # The covariance pre-fit residual
-            K = self._P @ self._H_imu.T @ inv(S) # The optimal Kalman gain
+            K = P_updated @ self._H_imu.T @ inv(S) # The optimal Kalman gain
 
             x_post = x_updated + K @ y
             I = np.eye(self._H_imu.shape[1])
@@ -105,12 +108,17 @@ class MovementKalmanFilter:
         if z_baro is not None:
             y = z_baro -  self._H_baro @ x_updated # the state/measurement residual
             S = self._H_baro @ P_updated @ self._H_baro.T + self._R_baro # The covariance pre-fit residual
-            K = self._P @ self._H_baro.T / S # The optimal Kalman gain
+            K = P_updated @ self._H_baro.T / S # The optimal Kalman gain
 
-            x_post = x_updated + K * y
-            I = np.eye(shape2d(self._H_baro.shape)[1])
+    
+
+
+            x_post = x_updated + (K * y).ravel()
+            I = np.eye(P_updated.shape[0])
             IKH = I - K @ self._H_baro
-            P_post = (IKH) * P_updated * (IKH.T) + K * self._R_baro * K.T # Joseph form
+            P_post = IKH @ P_updated @ IKH.T + (K @ K.T) * self._R_baro # Joseph form
+            P_post = 0.5 * (P_post + P_post.T) # making sure rounding errors don't kill matrix symmetry
+
 
             x_updated = x_post
             P_updated = P_post
